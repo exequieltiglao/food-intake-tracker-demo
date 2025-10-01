@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 void main() {
   runApp(const FoodIntakeApp());
@@ -36,6 +37,7 @@ class _HomePageState extends State<HomePage> {
   XFile? _capturedImage;
   Map<String, dynamic>? _nutritionData;
   bool _isAnalyzing = false;
+  String? _lastScannedBarcode;
 
   Future<void> _captureImage() async {
     try {
@@ -85,6 +87,63 @@ class _HomePageState extends State<HomePage> {
       print('Error picking image: $e');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Error picking image: $e')),
+      );
+    }
+  }
+
+  Future<void> _openBarcodeScanner() async {
+    final result = await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => const BarcodeScannerScreen(),
+      ),
+    );
+    
+    if (result != null && result is String) {
+      setState(() {
+        _lastScannedBarcode = result;
+        _capturedImage = null;
+        _nutritionData = null;
+      });
+      
+      // Analyze the barcode
+      await _analyzeBarcodeData(result);
+    }
+  }
+
+  Future<void> _analyzeBarcodeData(String barcode) async {
+    setState(() {
+      _isAnalyzing = true;
+    });
+
+    try {
+      // For now, let's simulate barcode lookup with mock data
+      // In a real app, you would look up the barcode in a food database
+      await Future.delayed(const Duration(seconds: 2)); // Simulate API call
+      
+      // Mock nutrition data based on barcode - in reality this would come from a barcode API
+      setState(() {
+        _nutritionData = {
+          'food_name': 'Product (Barcode: ${barcode.substring(0, 8)}...)',
+          'barcode': barcode,
+          'calories': 250,
+          'protein': 8.0,
+          'carbs': 30.0,
+          'fat': 12.0,
+          'fiber': 3.0,
+          'sugar': 15.0,
+          'serving_size': '1 package (100g)'
+        };
+        _isAnalyzing = false;
+      });
+      
+      print('Barcode analysis complete: $_nutritionData');
+    } catch (e) {
+      print('Error analyzing barcode: $e');
+      setState(() {
+        _isAnalyzing = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error analyzing barcode: $e')),
       );
     }
   }
@@ -233,26 +292,41 @@ class _HomePageState extends State<HomePage> {
             ),
             const SizedBox(height: 30),
             
-            // Camera and Gallery buttons
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            // Camera, Gallery, and Barcode buttons
+            Column(
               children: [
-                ElevatedButton.icon(
-                  onPressed: _captureImage,
-                  icon: const Icon(Icons.camera_alt),
-                  label: const Text('Camera'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    ElevatedButton.icon(
+                      onPressed: _captureImage,
+                      icon: const Icon(Icons.camera_alt),
+                      label: const Text('Camera'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.green,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: _pickFromGallery,
+                      icon: const Icon(Icons.photo_library),
+                      label: const Text('Gallery'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.blue,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      ),
+                    ),
+                  ],
                 ),
+                const SizedBox(height: 16),
                 ElevatedButton.icon(
-                  onPressed: _pickFromGallery,
-                  icon: const Icon(Icons.photo_library),
-                  label: const Text('Gallery'),
+                  onPressed: _openBarcodeScanner,
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: const Text('Scan Barcode'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.blue,
+                    backgroundColor: Colors.orange,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                   ),
@@ -261,6 +335,43 @@ class _HomePageState extends State<HomePage> {
             ),
             
             const SizedBox(height: 30),
+            
+            // Show scanned barcode
+            if (_lastScannedBarcode != null)
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16),
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        const Icon(
+                          Icons.qr_code,
+                          size: 50,
+                          color: Colors.orange,
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Scanned Barcode:',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _lastScannedBarcode!,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontFamily: 'monospace',
+                            color: Colors.grey,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             
             // Show captured image
             if (_capturedImage != null)
@@ -320,6 +431,93 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: 20),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class BarcodeScannerScreen extends StatefulWidget {
+  const BarcodeScannerScreen({super.key});
+
+  @override
+  State<BarcodeScannerScreen> createState() => _BarcodeScannerScreenState();
+}
+
+class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
+  MobileScannerController controller = MobileScannerController();
+  bool _isScanning = true;
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  void _onBarcodeDetected(BarcodeCapture capture) {
+    if (!_isScanning) return;
+    
+    final List<Barcode> barcodes = capture.barcodes;
+    if (barcodes.isNotEmpty) {
+      final barcode = barcodes.first;
+      if (barcode.rawValue != null) {
+        setState(() {
+          _isScanning = false;
+        });
+        
+        // Return the barcode data to the previous screen
+        Navigator.of(context).pop(barcode.rawValue);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        title: const Text('Scan Barcode'),
+        actions: [
+          IconButton(
+            onPressed: () => controller.toggleTorch(),
+            icon: const Icon(Icons.flash_on),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            flex: 4,
+            child: MobileScanner(
+              controller: controller,
+              onDetect: _onBarcodeDetected,
+            ),
+          ),
+          Expanded(
+            flex: 1,
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              child: const Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.qr_code_scanner,
+                    size: 50,
+                    color: Colors.orange,
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'Position the barcode within the camera frame',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 16,
+                      color: Colors.grey,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
